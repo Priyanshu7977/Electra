@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electra — Secure Voting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+/* ─── TOKENS ─── */
+:root {
+  --r: 14px;
+  --ease: cubic-bezier(.4,0,.2,1);
+  --dur: .22s;
+}
+
+[data-theme="dark"] {
+  --bg:      #080a10;
+  --surface: #0e1119;
+  --card:    #131720;
+  --border:  rgba(255,255,255,.07);
+  --border2: rgba(255,255,255,.12);
+  --text:    #e8ecf4;
+  --muted:   #6b7280;
+  --accent:  #5b8af5;
+  --accent2: #a78bfa;
+  --green:   #34d399;
+  --red:     #f87171;
+  --gold:    #fbbf24;
+  --overlay: rgba(8,10,16,.85);
+  --glow:    rgba(91,138,245,.15);
+}
+
+[data-theme="light"] {
+  --bg:      #f4f6fb;
+  --surface: #ffffff;
+  --card:    #ffffff;
+  --border:  rgba(0,0,0,.07);
+  --border2: rgba(0,0,0,.12);
+  --text:    #0f1117;
+  --muted:   #7b8494;
+  --accent:  #3b6ef5;
+  --accent2: #7c5cf0;
+  --green:   #10b981;
+  --red:     #ef4444;
+  --gold:    #f59e0b;
+  --overlay: rgba(244,246,251,.85);
+  --glow:    rgba(59,110,245,.08);
+}
+
+/* ─── RESET ─── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:'DM Sans',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+  overflow-x:hidden;
+}
+h1,h2,h3,h4{font-family:'Syne',sans-serif;font-weight:700;line-height:1.2}
+button{font-family:'DM Sans',sans-serif;cursor:pointer}
+input,select,textarea{font-family:'DM Sans',sans-serif}
+a{color:var(--accent);text-decoration:none}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:99px}
+
+/* ─── LAYOUT ─── */
+.shell{display:flex;height:100vh;overflow:hidden}
+.sidebar{
+  width:220px;flex-shrink:0;
+  background:var(--surface);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  padding:24px 16px;
+  gap:4px;
+  transition:background var(--dur) var(--ease);
+  z-index:10;
+}
+.sidebar-logo{
+  font-family:'Syne',sans-serif;font-weight:800;
+  font-size:20px;letter-spacing:-.5px;
+  padding:0 8px 20px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  border-bottom:1px solid var(--border);
+  margin-bottom:8px;
+}
+.nav-item{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;border-radius:10px;
+  background:none;border:none;
+  color:var(--muted);font-size:14px;font-weight:500;
+  width:100%;text-align:left;
+  transition:all var(--dur) var(--ease);
+  position:relative;
+}
+.nav-item svg{width:16px;height:16px;flex-shrink:0}
+.nav-item:hover{background:var(--glow);color:var(--text)}
+.nav-item.active{background:var(--glow);color:var(--accent);font-weight:600}
+.nav-item.active::before{
+  content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
+  width:3px;height:60%;background:var(--accent);border-radius:0 3px 3px 0;
+}
+.nav-spacer{flex:1}
+.nav-divider{height:1px;background:var(--border);margin:8px 0}
+
+.main{flex:1;overflow-y:auto;padding:36px 40px;position:relative}
+.page{display:none;animation:fadeIn .3s var(--ease)}
+.page.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* ─── CARDS ─── */
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--r);
+  padding:24px;
+  transition:background var(--dur) var(--ease),border var(--dur) var(--ease);
+}
+.card-hover{transition:all .2s var(--ease)}
+.card-hover:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.12)}
+
+/* ─── GRID ─── */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+
+/* ─── BUTTONS ─── */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:11px 20px;border-radius:10px;
+  font-size:14px;font-weight:500;
+  border:none;transition:all .2s var(--ease);
+  white-space:nowrap;
+}
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:#fff;
+  box-shadow:0 4px 20px rgba(91,138,245,.25);
+}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 28px rgba(91,138,245,.35)}
+.btn-primary:active{transform:translateY(0)}
+.btn-ghost{background:var(--glow);color:var(--accent);border:1px solid var(--border)}
+.btn-ghost:hover{border-color:var(--accent);background:rgba(91,138,245,.12)}
+.btn-danger{background:rgba(248,113,113,.12);color:var(--red);border:1px solid rgba(248,113,113,.2)}
+.btn-danger:hover{background:rgba(248,113,113,.2)}
+.btn-sm{padding:7px 14px;font-size:13px}
+.btn-full{width:100%}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+/* ─── INPUTS ─── */
+.input-wrap{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.input-label{font-size:13px;color:var(--muted);font-weight:500}
+.input{
+  padding:11px 14px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:10px;
+  color:var(--text);font-size:14px;
+  width:100%;
+  transition:border var(--dur) var(--ease);
+  outline:none;
+}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,138,245,.1)}
+.input::placeholder{color:var(--muted)}
+
+/* ─── BADGES ─── */
+.badge{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;
+}
+.badge-green{background:rgba(52,211,153,.12);color:var(--green)}
+.badge-blue{background:rgba(91,138,245,.12);color:var(--accent)}
+.badge-red{background:rgba(248,113,113,.12);color:var(--red)}
+.badge-gold{background:rgba(251,191,36,.12);color:var(--gold)}
+
+/* ─── STAT CARDS ─── */
+.stat{padding:20px}
+.stat-label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+.stat-val{font-family:'Syne',sans-serif;font-size:28px;font-weight:700}
+.stat-sub{font-size:13px;color:var(--muted);margin-top:4px}
+
+/* ─── PROGRESS ─── */
+.progress-track{height:6px;background:var(--border);border-radius:99px;overflow:hidden}
+.progress-fill{
+  height:100%;border-radius:99px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .8s var(--ease);
+}
+
+/* ─── SECTION HEADER ─── */
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+.section-title{font-size:22px;font-weight:700}
+.section-sub{font-size:14px;color:var(--muted);margin-top:2px}
+
+/* ─── LOGIN ─── */
+#loginWrap{
+  position:fixed;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 30% 20%,rgba(91,138,245,.08),transparent 60%),
+             radial-gradient(ellipse at 70% 80%,rgba(167,139,250,.06),transparent 60%),
+             var(--bg);
+  z-index:999;
+}
+.login-card{
+  width:100%;max-width:400px;
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:20px;
+  padding:36px;
+  box-shadow:0 24px 80px rgba(0,0,0,.3);
+}
+.login-logo{
+  font-family:'Syne',sans-serif;font-weight:800;font-size:28px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  margin-bottom:4px;
+}
+.login-sub{color:var(--muted);font-size:14px;margin-bottom:28px}
+.login-mode{
+  display:flex;gap:0;background:var(--surface);
+  border:1px solid var(--border);border-radius:10px;padding:3px;
+  margin-bottom:20px;
+}
+.mode-btn{
+  flex:1;padding:8px;border:none;background:none;
+  color:var(--muted);font-size:13px;font-weight:500;
+  border-radius:8px;transition:all var(--dur) var(--ease);
+}
+.mode-btn.active{background:var(--card);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.1)}
+
+/* ─── CANDIDATE CARD ─── */
+.cand-card{
+  display:flex;align-items:center;gap:16px;
+  padding:16px;border-radius:12px;
+  border:2px solid var(--border);
+  cursor:pointer;
+  transition:all .2s var(--ease);
+  margin-bottom:10px;
+  background:var(--card);
+  position:relative;
+  overflow:hidden;
+}
+.cand-card::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  opacity:0;transition:opacity .2s;
+}
+.cand-card:hover{border-color:var(--border2);transform:translateX(4px)}
+.cand-card.selected{border-color:var(--accent);background:rgba(91,138,245,.04)}
+.cand-card.selected .cand-check{opacity:1}
+.cand-avatar{
+  width:48px;height:48px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Syne',sans-serif;font-weight:700;font-size:18px;
+  flex-shrink:0;
+  color:#fff;
+}
+.cand-name{font-weight:600;font-size:15px}
+.cand-party{font-size:13px;color:var(--muted)}
+.cand-check{
+  margin-left:auto;width:22px;height:22px;border-radius:50%;
+  background:var(--accent);display:flex;align-items:center;justify-content:center;
+  opacity:0;transition:opacity .2s;flex-shrink:0;
+}
+
+/* ─── RESULTS ─── */
+.result-row{
+  display:flex;align-items:center;gap:16px;
+  padding:14px 0;border-bottom:1px solid var(--border);
+}
+.result-row:last-child{border-bottom:none}
+.result-rank{
+  font-family:'Syne',sans-serif;font-weight:700;font-size:18px;
+  width:28px;text-align:center;
+}
+.result-name{font-weight:500;font-size:14px;min-width:120px}
+.result-bar-wrap{flex:1}
+.result-pct{font-weight:600;font-size:14px;min-width:44px;text-align:right;color:var(--accent)}
+
+/* ─── COUNTDOWN ─── */
+.countdown{
+  display:flex;gap:16px;justify-content:center;padding:20px 0;
+}
+.cd-block{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.cd-num{
+  font-family:'Syne',sans-serif;font-weight:800;font-size:36px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  line-height:1;
+}
+.cd-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.cd-sep{font-family:'Syne',sans-serif;font-size:28px;color:var(--border2);padding-top:4px}
+
+/* ─── THEME TOGGLE ─── */
+.theme-btn{
+  background:var(--glow);border:1px solid var(--border);
+  border-radius:10px;padding:8px 10px;
+  color:var(--text);display:flex;align-items:center;gap:6px;
+  font-size:13px;
+}
+
+/* ─── TOP BAR ─── */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:28px;
+}
+.topbar-user{display:flex;align-items:center;gap:10px}
+.topbar-avatar{
+  width:36px;height:36px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Syne',sans-serif;font-weight:700;font-size:14px;color:#fff;
+}
+.topbar-name{font-size:14px;font-weight:500}
+.topbar-role{font-size:12px;color:var(--muted)}
+
+/* ─── CONFETTI ─── */
+.confetti-wrap{position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden}
+.confetti-piece{
+  position:absolute;
+  width:8px;height:8px;
+  border-radius:2px;
+  animation:confettiFall linear forwards;
+}
+@keyframes confettiFall{
+  0%{transform:translateY(-20px) rotate(0deg);opacity:1}
+  100%{transform:translateY(100vh) rotate(720deg);opacity:0}
+}
+
+/* ─── ADMIN ─── */
+.admin-chip{
+  display:inline-flex;align-items:center;gap:4px;
+  background:rgba(251,191,36,.1);color:var(--gold);
+  border:1px solid rgba(251,191,36,.2);
+  border-radius:99px;font-size:11px;font-weight:600;
+  padding:2px 8px;text-transform:uppercase;letter-spacing:.04em;
+  margin-left:8px;
+}
+
+/* ─── MODAL ─── */
+.modal-overlay{
+  position:fixed;inset:0;background:var(--overlay);
+  backdrop-filter:blur(6px);z-index:800;
+  display:none;align-items:center;justify-content:center;
+}
+.modal-overlay.open{display:flex}
+.modal{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:20px;padding:28px;width:100%;max-width:440px;
+  box-shadow:0 30px 80px rgba(0,0,0,.3);
+  animation:modalIn .25s var(--ease);
+}
+@keyframes modalIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.modal-title{font-size:18px;font-weight:700}
+.modal-close{background:none;border:none;color:var(--muted);font-size:20px;line-height:1;padding:2px 6px;border-radius:6px}
+.modal-close:hover{background:var(--glow);color:var(--text)}
+
+/* ─── VOTE RECEIPT ─── */
+.receipt{
+  border:1px dashed var(--border2);border-radius:12px;
+  padding:20px;background:var(--surface);
+}
+.receipt-row{display:flex;justify-content:space-between;padding:6px 0;font-size:14px;border-bottom:1px solid var(--border)}
+.receipt-row:last-child{border-bottom:none}
+.receipt-key{color:var(--muted)}
+.receipt-val{font-weight:500;font-family:'Syne',sans-serif}
+
+/* ─── COMPARISON ─── */
+.compare-col{padding:20px;border-radius:12px;border:1px solid var(--border);background:var(--surface)}
+.compare-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px}
+.compare-val{font-weight:500;font-size:14px}
+.compare-sep{display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:700;font-size:13px;color:var(--muted)}
+
+/* ─── VERIFY ─── */
+.verify-result{
+  border-radius:12px;padding:20px;margin-top:16px;
+  display:none;
+}
+.verify-result.success{background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.2)}
+.verify-result.fail{background:rgba(248,113,113,.06);border:1px solid rgba(248,113,113,.2)}
+
+/* ─── TOAST ─── */
+.toast{
+  position:fixed;bottom:28px;right:28px;
+  background:var(--card);border:1px solid var(--border);
+  border-radius:12px;padding:12px 18px;
+  font-size:14px;font-weight:500;
+  box-shadow:0 8px 30px rgba(0,0,0,.2);
+  z-index:9998;transform:translateY(20px);opacity:0;
+  transition:all .3s var(--ease);
+  display:flex;align-items:center;gap:10px;max-width:320px;
+}
+.toast.show{transform:translateY(0);opacity:1}
+
+/* ─── MISC ─── */
+.divider{height:1px;background:var(--border);margin:20px 0}
+.flex{display:flex;align-items:center}
+.gap-8{gap:8px}.gap-12{gap:12px}.gap-16{gap:16px}
+.ml-auto{margin-left:auto}
+.mt-4{margin-top:4px}.mt-8{margin-top:8px}.mt-12{margin-top:12px}.mt-16{margin-top:16px}.mt-24{margin-top:24px}
+.mb-4{margin-bottom:4px}.mb-8{margin-bottom:8px}.mb-16{margin-bottom:16px}
+.text-muted{color:var(--muted)}
+.text-sm{font-size:13px}
+.text-xs{font-size:12px}
+.text-green{color:var(--green)}
+.text-red{color:var(--red)}
+.text-accent{color:var(--accent)}
+.fw-600{font-weight:600}
+.fw-700{font-weight:700}
+.chart-wrap{position:relative;height:240px}
+.pie-wrap{position:relative;height:220px;max-width:300px;margin:0 auto}
+
+/* ─── EMPTY STATE ─── */
+.empty{text-align:center;padding:40px 20px;color:var(--muted)}
+.empty-icon{font-size:36px;margin-bottom:12px}
+
+/* ─── ADMIN CAND LIST ─── */
+.admin-cand{
+  display:flex;align-items:center;gap:12px;
+  padding:12px 16px;border-radius:10px;
+  border:1px solid var(--border);background:var(--surface);
+  margin-bottom:8px;
+}
+.admin-cand-name{font-weight:600;font-size:14px}
+.admin-cand-party{font-size:12px;color:var(--muted)}
+.admin-cand-votes{margin-left:auto;font-family:'Syne',sans-serif;font-weight:700;font-size:16px;color:var(--accent)}
+
+/* ─── responsive ─── */
+@media(max-width:768px){
+  .sidebar{width:60px;padding:16px 8px}
+  .sidebar-logo,.nav-item span,.nav-spacer+*{display:none}
+  .nav-item{justify-content:center;padding:12px}
+  .main{padding:20px}
+  .grid-2,.grid-3,.grid-4{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- ─── LOGIN ─── -->
+<div id="loginWrap">
+  <div class="login-card">
+    <div class="login-logo">⚡ Electra</div>
+    <div class="login-sub">Secure, transparent elections.</div>
+
+    <div class="login-mode">
+      <button class="mode-btn active" id="modeVoter" onclick="setMode('voter')">Voter</button>
+      <button class="mode-btn" id="modeAdmin" onclick="setMode('admin')">Admin</button>
+    </div>
+
+    <div class="input-wrap">
+      <div class="input-label">Email</div>
+      <input class="input" id="loginEmail" type="email" placeholder="you@example.com" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <div class="input-wrap">
+      <div class="input-label">Password</div>
+      <input class="input" id="loginPass" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <div id="adminHint" class="text-xs text-muted mb-16" style="display:none">Admin key: <strong>admin123</strong></div>
+    <button class="btn btn-primary btn-full" onclick="doLogin()">Sign in</button>
+    <div class="text-xs text-muted mt-12" style="text-align:center">Any email + any password to vote · admin123 for admin</div>
+  </div>
+</div>
+
+<!-- ─── APP SHELL ─── -->
+<div id="appShell" class="shell" style="display:none">
+  <!-- Sidebar -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-logo">⚡ Electra</div>
+    <button class="nav-item" data-page="dashboard" onclick="go('dashboard')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Dashboard</span>
+    </button>
+    <button class="nav-item" data-page="vote" onclick="go('vote')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+      <span>Cast Vote</span>
+    </button>
+    <button class="nav-item" data-page="results" onclick="go('results')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span>Live Results</span>
+    </button>
+    <button class="nav-item" data-page="compare" onclick="go('compare')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M21 16v5h-5"/><path d="M3 16v5h5"/></svg>
+      <span>Compare</span>
+    </button>
+    <button class="nav-item" data-page="verify" onclick="go('verify')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><path d="M21 12c0 4.97-4.03 9-9 9S3 16.97 3 12 7.03 3 12 3s9 4.03 9 9z"/></svg>
+      <span>Verify Vote</span>
+    </button>
+    <button class="nav-item" id="adminNavBtn" data-page="admin" onclick="go('admin')" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span>Admin Panel</span>
+    </button>
+    <div class="nav-divider"></div>
+    <div class="nav-spacer"></div>
+    <button class="theme-btn nav-item" onclick="toggleTheme()">
+      <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+      <span id="themeLabel">Light mode</span>
+    </button>
+    <button class="nav-item" onclick="logout()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      <span>Sign out</span>
+    </button>
+  </nav>
+
+  <!-- Main area -->
+  <main class="main">
+
+    <!-- Top bar -->
+    <div class="topbar">
+      <div class="topbar-user">
+        <div class="topbar-avatar" id="topAvatar"></div>
+        <div>
+          <div class="topbar-name" id="topName"></div>
+          <div class="topbar-role" id="topRole"></div>
+        </div>
+      </div>
+      <div class="flex gap-8">
+        <span class="badge badge-green" id="electionStatus">● Live</span>
+      </div>
+    </div>
+
+    <!-- ─── DASHBOARD ─── -->
+    <div id="pageDashboard" class="page">
+      <div class="section-head">
+        <div>
+          <div class="section-title" id="dashWelcome">Good day</div>
+          <div class="section-sub">Here's your election overview</div>
+        </div>
+      </div>
+
+      <div class="grid-4 mb-16">
+        <div class="card stat">
+          <div class="stat-label">Total Candidates</div>
+          <div class="stat-val" id="statCands">4</div>
+          <div class="stat-sub">Running for office</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-label">Total Votes Cast</div>
+          <div class="stat-val" id="statVotes">1,284</div>
+          <div class="stat-sub">And counting</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-label">Your Status</div>
+          <div class="stat-val" id="statStatus" style="font-size:18px">Pending</div>
+          <div class="stat-sub" id="statStatusSub">Vote not cast yet</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-label">Election Ends In</div>
+          <div class="stat-val" id="statCountdown" style="font-size:18px">–</div>
+          <div class="stat-sub">Countdown live</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="fw-600 mb-16">Countdown Timer</div>
+          <div class="countdown">
+            <div class="cd-block"><div class="cd-num" id="cdD">00</div><div class="cd-label">Days</div></div>
+            <div class="cd-sep">:</div>
+            <div class="cd-block"><div class="cd-num" id="cdH">00</div><div class="cd-label">Hrs</div></div>
+            <div class="cd-sep">:</div>
+            <div class="cd-block"><div class="cd-num" id="cdM">00</div><div class="cd-label">Min</div></div>
+            <div class="cd-sep">:</div>
+            <div class="cd-block"><div class="cd-num" id="cdS">00</div><div class="cd-label">Sec</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="fw-600 mb-16">Leading Candidate</div>
+          <div id="dashLeader"></div>
+        </div>
+      </div>
+
+      <div class="mt-16">
+        <div class="card">
+          <div class="fw-600 mb-16">Quick Vote Status</div>
+          <div id="dashVoteMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── VOTE ─── -->
+    <div id="pageVote" class="page">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Cast Your Vote</div>
+          <div class="section-sub">Select one candidate and submit your ballot</div>
+        </div>
+      </div>
+
+      <div id="voteAlreadyMsg" class="card" style="display:none;text-align:center;padding:40px">
+        <div style="font-size:40px;margin-bottom:12px">🗳️</div>
+        <div class="fw-600" style="font-size:18px">You've already voted</div>
+        <div class="text-muted mt-8 text-sm">Your vote has been recorded and cannot be changed.</div>
+        <div class="mt-16">
+          <button class="btn btn-ghost" onclick="openReceiptModal()">📄 View Receipt</button>
+        </div>
+      </div>
+
+      <div id="voteForm">
+        <div id="candidateList" class="mb-16"></div>
+        <button class="btn btn-primary" onclick="submitVote()" id="voteBtn" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+          Submit Ballot
+        </button>
+      </div>
+    </div>
+
+    <!-- ─── RESULTS ─── -->
+    <div id="pageResults" class="page">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Live Results</div>
+          <div class="section-sub">Auto-refreshed every 5 seconds</div>
+        </div>
+        <span class="badge badge-green" id="refreshBadge">↻ Live</span>
+      </div>
+
+      <div class="grid-2 mb-16">
+        <div class="card">
+          <div class="fw-600 mb-16">Vote Share — Bar</div>
+          <div class="chart-wrap"><canvas id="barChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="fw-600 mb-16">Vote Share — Pie</div>
+          <div class="pie-wrap"><canvas id="pieChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="fw-600 mb-16">Ranking</div>
+        <div id="resultRanking"></div>
+      </div>
+    </div>
+
+    <!-- ─── COMPARE ─── -->
+    <div id="pageCompare" class="page">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Candidate Comparison</div>
+          <div class="section-sub">Select two candidates to compare side-by-side</div>
+        </div>
+      </div>
+      <div class="card mb-16">
+        <div class="grid-2">
+          <div class="input-wrap" style="margin:0">
+            <div class="input-label">Candidate A</div>
+            <select class="input" id="cmpA" onchange="renderCompare()"><option value="">— Select —</option></select>
+          </div>
+          <div class="input-wrap" style="margin:0">
+            <div class="input-label">Candidate B</div>
+            <select class="input" id="cmpB" onchange="renderCompare()"><option value="">— Select —</option></select>
+          </div>
+        </div>
+      </div>
+      <div id="compareResult"></div>
+    </div>
+
+    <!-- ─── VERIFY ─── -->
+    <div id="pageVerify" class="page">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Vote Verification</div>
+          <div class="section-sub">Enter your vote receipt hash to verify</div>
+        </div>
+      </div>
+      <div class="card" style="max-width:500px">
+        <div class="input-wrap">
+          <div class="input-label">Receipt Hash / Vote ID</div>
+          <input class="input" id="verifyInput" placeholder="e.g. VTR-4521-0xA3F...">
+        </div>
+        <button class="btn btn-primary" onclick="verifyVote()">Verify</button>
+        <div id="verifyResult" class="verify-result"></div>
+      </div>
+    </div>
+
+    <!-- ─── ADMIN ─── -->
+    <div id="pageAdmin" class="page">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Admin Panel <span class="admin-chip">⚡ Admin</span></div>
+          <div class="section-sub">Manage election, candidates, and data</div>
+        </div>
+        <button class="btn btn-danger btn-sm" onclick="resetElection()">Reset Election</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="fw-600 mb-16">Candidates</div>
+          <div id="adminCandList"></div>
+          <div class="divider"></div>
+          <div class="fw-600 mb-12">Add Candidate</div>
+          <div class="input-wrap"><div class="input-label">Name</div><input class="input" id="newCandName" placeholder="Full name"></div>
+          <div class="input-wrap"><div class="input-label">Party</div><input class="input" id="newCandParty" placeholder="Party name"></div>
+          <div class="input-wrap"><div class="input-label">Tagline</div><input class="input" id="newCandTagline" placeholder="Short tagline"></div>
+          <div class="input-wrap"><div class="input-label">Bio</div><input class="input" id="newCandBio" placeholder="One-line bio"></div>
+          <button class="btn btn-primary btn-sm" onclick="addCandidate()">+ Add Candidate</button>
+        </div>
+        <div class="card">
+          <div class="fw-600 mb-16">Election Stats</div>
+          <div class="grid-2">
+            <div class="card stat" style="padding:16px">
+              <div class="stat-label">Total Votes</div>
+              <div class="stat-val" id="adminTotalVotes">0</div>
+            </div>
+            <div class="card stat" style="padding:16px">
+              <div class="stat-label">Candidates</div>
+              <div class="stat-val" id="adminCandCount">0</div>
+            </div>
+          </div>
+          <div class="mt-16 fw-600 mb-12">Vote Distribution</div>
+          <div id="adminDist"></div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ─── RECEIPT MODAL ─── -->
+<div class="modal-overlay" id="receiptModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Vote Receipt</div>
+      <button class="modal-close" onclick="closeModal('receiptModal')">×</button>
+    </div>
+    <div class="receipt" id="receiptContent"></div>
+    <div class="mt-16 flex gap-8">
+      <button class="btn btn-primary" onclick="downloadReceipt()">⬇ Download PDF</button>
+      <button class="btn btn-ghost" onclick="closeModal('receiptModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── TOAST ─── -->
+<div class="toast" id="toast">
+  <span id="toastIcon">✓</span>
+  <span id="toastMsg">Done</span>
+</div>
+
+<!-- ─── CONFETTI ─── -->
+<div class="confetti-wrap" id="confettiWrap"></div>
+
+<script>
+/* ════════════════════════════════════════
+   STATE
+════════════════════════════════════════ */
+const COLORS = ['#5b8af5','#a78bfa','#34d399','#fbbf24','#f87171','#38bdf8','#fb7185','#4ade80'];
+
+let state = {
+  loggedIn: false,
+  isAdmin: false,
+  user: '',
+  userId: '',
+  voted: false,
+  selectedCandidate: null,
+  voteHash: '',
+  votedFor: null,
+  voteTime: null,
+  candidates: [
+    {id:0,name:'Alexandra Chen',party:'Progress Alliance',tagline:'A future for everyone',bio:'Former tech executive turned reformer. Champion of digital rights and climate policy.',votes:420,color:COLORS[0]},
+    {id:1,name:'Marcus Webb',party:'National Growth Party',tagline:'Prosperity through strength',bio:'Veteran Senator with 12 years experience in economic reform and infrastructure.',votes:310,color:COLORS[1]},
+    {id:2,name:'Priya Nair',party:'Unity First',tagline:'Together we rise',bio:'Community organizer and grassroots activist pushing for social equity and healthcare.',votes:220,color:COLORS[2]},
+    {id:3,name:'Leon Torres',party:'Liberty Collective',tagline:'Freedom. Opportunity. Justice.',bio:'Constitutional lawyer and civil liberties advocate with a record of landmark cases.',votes:134,color:COLORS[3]},
+  ],
+  electionEnd: new Date(Date.now() + 3*24*60*60*1000 + 5*60*60*1000 + 37*60*1000),
+  loginMode: 'voter',
+  currentPage: 'dashboard',
+  barChart: null,
+  pieChart: null,
+};
+
+/* ════════════════════════════════════════
+   AUTH
+════════════════════════════════════════ */
+function setMode(m){
+  state.loginMode = m;
+  document.getElementById('modeVoter').classList.toggle('active', m==='voter');
+  document.getElementById('modeAdmin').classList.toggle('active', m==='admin');
+  document.getElementById('adminHint').style.display = m==='admin' ? 'block' : 'none';
+}
+
+function doLogin(){
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass  = document.getElementById('loginPass').value.trim();
+  if(!email){ showToast('Enter your email','⚠️'); return; }
+
+  if(state.loginMode === 'admin'){
+    if(pass !== 'admin123'){ showToast('Invalid admin key','❌'); return; }
+    state.isAdmin = true;
+    document.getElementById('adminNavBtn').style.display = '';
+    document.getElementById('topRole').textContent = 'Administrator';
+  } else {
+    state.isAdmin = false;
+    document.getElementById('adminNavBtn').style.display = 'none';
+    document.getElementById('topRole').textContent = 'Registered Voter';
+  }
+
+  state.loggedIn = true;
+  state.user     = email.split('@')[0];
+  state.userId   = 'VTR-' + Math.floor(1000+Math.random()*8999);
+
+  const init = state.user.charAt(0).toUpperCase();
+  document.getElementById('topAvatar').textContent = init;
+  document.getElementById('topName').textContent   = state.user;
+
+  document.getElementById('loginWrap').style.display = 'none';
+  document.getElementById('appShell').style.display  = '';
+
+  go('dashboard');
+  startCountdown();
+  startResultsRefresh();
+  refreshAdmin();
+}
+
+function logout(){
+  location.reload();
+}
+
+/* ════════════════════════════════════════
+   NAVIGATION
+════════════════════════════════════════ */
+function go(page){
+  state.currentPage = page;
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page'+cap(page))?.classList.add('active');
+  document.querySelector(`.nav-item[data-page="${page}"]`)?.classList.add('active');
+
+  if(page==='dashboard')   renderDashboard();
+  if(page==='vote')        renderVotePage();
+  if(page==='results')     renderResults();
+  if(page==='compare')     renderCompareSelects();
+  if(page==='admin')       refreshAdmin();
+}
+
+function cap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+/* ════════════════════════════════════════
+   DASHBOARD
+════════════════════════════════════════ */
+function renderDashboard(){
+  document.getElementById('dashWelcome').textContent = 'Welcome back, '+state.user;
+  document.getElementById('statCands').textContent = state.candidates.length;
+  const total = state.candidates.reduce((a,c)=>a+c.votes,0);
+  document.getElementById('statVotes').textContent = total.toLocaleString();
+  document.getElementById('statStatus').textContent = state.voted ? '✓ Voted' : 'Pending';
+  document.getElementById('statStatusSub').textContent = state.voted ? `For ${state.candidates[state.votedFor]?.name}` : 'Vote not cast yet';
+
+  // leader
+  const sorted = [...state.candidates].sort((a,b)=>b.votes-a.votes);
+  const leader = sorted[0];
+  const pct = Math.round(leader.votes/total*100);
+  document.getElementById('dashLeader').innerHTML = `
+    <div class="flex gap-12 mb-12">
+      <div class="cand-avatar" style="background:${leader.color}">${leader.name.charAt(0)}</div>
+      <div>
+        <div class="fw-600">${leader.name}</div>
+        <div class="text-sm text-muted">${leader.party}</div>
+      </div>
+    </div>
+    <div class="flex gap-8 mb-8">
+      <span class="badge badge-blue">${pct}% share</span>
+      <span class="badge badge-green">${leader.votes.toLocaleString()} votes</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+  `;
+
+  // vote msg
+  if(state.voted){
+    const cn = state.candidates[state.votedFor]?.name || '?';
+    document.getElementById('dashVoteMsg').innerHTML = `
+      <div class="flex gap-12">
+        <span style="font-size:28px">🗳️</span>
+        <div>
+          <div class="fw-600">Vote cast successfully</div>
+          <div class="text-sm text-muted mt-4">You voted for <strong>${cn}</strong></div>
+          <div class="mt-8 flex gap-8">
+            <button class="btn btn-ghost btn-sm" onclick="openReceiptModal()">📄 Receipt</button>
+          </div>
+        </div>
+      </div>`;
+  } else {
+    document.getElementById('dashVoteMsg').innerHTML = `
+      <div class="flex gap-12">
+        <span style="font-size:28px">⏳</span>
+        <div>
+          <div class="fw-600">You haven't voted yet</div>
+          <div class="text-sm text-muted mt-4">The election is live — cast your vote now.</div>
+          <div class="mt-8"><button class="btn btn-primary btn-sm" onclick="go('vote')">Vote Now →</button></div>
+        </div>
+      </div>`;
+  }
+}
+
+/* ════════════════════════════════════════
+   VOTE PAGE
+════════════════════════════════════════ */
+function renderVotePage(){
+  if(state.voted){
+    document.getElementById('voteAlreadyMsg').style.display = '';
+    document.getElementById('voteForm').style.display = 'none';
+    return;
+  }
+  document.getElementById('voteAlreadyMsg').style.display = 'none';
+  document.getElementById('voteForm').style.display = '';
+
+  let html = '';
+  state.candidates.forEach((c,i)=>{
+    const sel = state.selectedCandidate === i;
+    html += `
+      <div class="cand-card ${sel?'selected':''}" onclick="selectCand(${i})" id="ccard${i}">
+        <div class="cand-avatar" style="background:${c.color}">${c.name.charAt(0)}</div>
+        <div style="flex:1">
+          <div class="cand-name">${c.name}</div>
+          <div class="cand-party">${c.party} · ${c.tagline}</div>
+        </div>
+        <div class="cand-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+      </div>`;
+  });
+  document.getElementById('candidateList').innerHTML = html;
+  document.getElementById('voteBtn').disabled = state.selectedCandidate === null;
+}
+
+function selectCand(i){
+  state.selectedCandidate = i;
+  document.querySelectorAll('.cand-card').forEach(c=>c.classList.remove('selected'));
+  document.getElementById('ccard'+i)?.classList.add('selected');
+  document.querySelectorAll('.cand-check').forEach(c=>c.style.opacity='0');
+  document.getElementById('ccard'+i)?.querySelector('.cand-check').style.setProperty('opacity','1');
+  document.getElementById('voteBtn').disabled = false;
+}
+
+function submitVote(){
+  if(state.voted){ showToast('Already voted','⚠️'); return; }
+  if(state.selectedCandidate === null){ showToast('Select a candidate first','⚠️'); return; }
+
+  const idx = state.selectedCandidate;
+  state.voted    = true;
+  state.votedFor = idx;
+  state.voteTime = new Date();
+  state.voteHash = 'VTR-' + state.userId.replace('VTR-','') + '-0x' + Math.random().toString(16).slice(2,10).toUpperCase();
+  state.candidates[idx].votes += 1;
+
+  triggerConfetti();
+  showToast('Vote submitted! 🎉','✓');
+  setTimeout(()=>{
+    go('dashboard');
+  }, 800);
+}
+
+/* ════════════════════════════════════════
+   RESULTS
+════════════════════════════════════════ */
+function renderResults(){
+  const total = state.candidates.reduce((a,c)=>a+c.votes,0);
+  const sorted = [...state.candidates].sort((a,b)=>b.votes-a.votes);
+
+  // ranking
+  let html = '';
+  sorted.forEach((c,i)=>{
+    const pct = Math.round(c.votes/total*100);
+    html += `
+      <div class="result-row">
+        <div class="result-rank" style="color:${i===0?'var(--gold)':i===1?'var(--muted)':i===2?'#cd7f32':'var(--muted)'}">${i+1}</div>
+        <div class="cand-avatar" style="background:${c.color};width:32px;height:32px;font-size:13px">${c.name.charAt(0)}</div>
+        <div class="result-name">${c.name}<div class="text-xs text-muted">${c.party}</div></div>
+        <div class="result-bar-wrap">
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${c.color}"></div></div>
+        </div>
+        <div class="result-pct" style="color:${c.color}">${pct}%</div>
+        <div class="text-sm text-muted" style="min-width:60px;text-align:right">${c.votes.toLocaleString()} votes</div>
+      </div>`;
+  });
+  document.getElementById('resultRanking').innerHTML = html;
+
+  // charts
+  const labels = state.candidates.map(c=>c.name.split(' ')[0]);
+  const data   = state.candidates.map(c=>c.votes);
+  const colors = state.candidates.map(c=>c.color);
+
+  if(state.barChart) state.barChart.destroy();
+  if(state.pieChart) state.pieChart.destroy();
+
+  const isDark = document.documentElement.getAttribute('data-theme')==='dark';
+  Chart.defaults.color = isDark ? '#6b7280' : '#9ca3af';
+
+  state.barChart = new Chart(document.getElementById('barChart'),{
+    type:'bar',
+    data:{labels,datasets:[{data,backgroundColor:colors,borderRadius:8,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{grid:{color:isDark?'rgba(255,255,255,.04)':'rgba(0,0,0,.04)'}}}}
+  });
+
+  state.pieChart = new Chart(document.getElementById('pieChart'),{
+    type:'doughnut',
+    data:{labels:state.candidates.map(c=>c.name.split(' ')[0]),datasets:[{data,backgroundColor:colors,borderWidth:2,borderColor:isDark?'#131720':'#ffffff'}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'bottom',labels:{boxWidth:10,padding:12}}}}
+  });
+}
+
+let resultsInterval;
+function startResultsRefresh(){
+  clearInterval(resultsInterval);
+  resultsInterval = setInterval(()=>{
+    // simulate tiny fluctuations
+    if(!state.voted){
+      const r = Math.floor(Math.random()*state.candidates.length);
+      state.candidates[r].votes += Math.floor(Math.random()*3);
+    }
+    if(state.currentPage==='results') renderResults();
+    if(state.currentPage==='dashboard') renderDashboard();
+    refreshAdmin();
+  }, 5000);
+}
+
+/* ════════════════════════════════════════
+   COMPARE
+════════════════════════════════════════ */
+function renderCompareSelects(){
+  const opts = state.candidates.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('cmpA').innerHTML = '<option value="">— Select —</option>' + opts;
+  document.getElementById('cmpB').innerHTML = '<option value="">— Select —</option>' + opts;
+  document.getElementById('compareResult').innerHTML = '';
+}
+
+function renderCompare(){
+  const ai = parseInt(document.getElementById('cmpA').value);
+  const bi = parseInt(document.getElementById('cmpB').value);
+  if(isNaN(ai)||isNaN(bi)||ai===bi){
+    document.getElementById('compareResult').innerHTML = '';
+    return;
+  }
+  const a = state.candidates.find(c=>c.id===ai);
+  const b = state.candidates.find(c=>c.id===bi);
+  const total = state.candidates.reduce((s,c)=>s+c.votes,0);
+  const pa = Math.round(a.votes/total*100);
+  const pb = Math.round(b.votes/total*100);
+
+  const rows = [
+    ['Party', a.party, b.party],
+    ['Tagline', a.tagline, b.tagline],
+    ['Bio', a.bio, b.bio],
+    ['Votes', a.votes.toLocaleString(), b.votes.toLocaleString()],
+    ['Vote Share', pa+'%', pb+'%'],
+  ];
+
+  let rhtml = rows.map(([k,av,bv])=>`
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div class="compare-val">${av}</div>
+      <div class="compare-sep text-muted text-xs">${k}</div>
+      <div class="compare-val" style="text-align:right">${bv}</div>
+    </div>`).join('');
+
+  document.getElementById('compareResult').innerHTML = `
+    <div class="card">
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin-bottom:16px">
+        <div class="flex gap-10">
+          <div class="cand-avatar" style="background:${a.color}">${a.name.charAt(0)}</div>
+          <div><div class="fw-600">${a.name}</div><div class="text-xs text-muted">${a.party}</div></div>
+        </div>
+        <div style="font-family:'Syne',sans-serif;font-weight:700;color:var(--muted)">VS</div>
+        <div class="flex gap-10" style="justify-content:flex-end">
+          <div><div class="fw-600" style="text-align:right">${b.name}</div><div class="text-xs text-muted" style="text-align:right">${b.party}</div></div>
+          <div class="cand-avatar" style="background:${b.color}">${b.name.charAt(0)}</div>
+        </div>
+      </div>
+      ${rhtml}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px">
+        <div class="progress-track"><div class="progress-fill" style="width:${pa}%;background:${a.color}"></div></div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pb}%;background:${b.color}"></div></div>
+      </div>
+    </div>`;
+}
+
+/* ════════════════════════════════════════
+   VERIFY
+════════════════════════════════════════ */
+function verifyVote(){
+  const val = document.getElementById('verifyInput').value.trim();
+  const el  = document.getElementById('verifyResult');
+  el.className = 'verify-result';
+  el.style.display = 'none';
+
+  if(!val){ showToast('Enter a receipt hash','⚠️'); return; }
+
+  setTimeout(()=>{
+    if(state.voted && val === state.voteHash){
+      const c = state.candidates[state.votedFor];
+      el.className = 'verify-result success';
+      el.innerHTML = `
+        <div class="flex gap-10 mb-8"><span style="font-size:24px">✅</span><div class="fw-600">Vote Verified Successfully</div></div>
+        <div class="text-sm text-muted">Candidate: <strong style="color:var(--text)">${c.name}</strong></div>
+        <div class="text-sm text-muted mt-4">Time: ${state.voteTime?.toLocaleString()}</div>
+        <div class="text-sm text-muted mt-4">Voter ID: ${state.userId}</div>`;
+    } else {
+      el.className = 'verify-result fail';
+      el.innerHTML = `
+        <div class="flex gap-10 mb-8"><span style="font-size:24px">❌</span><div class="fw-600">Hash Not Found</div></div>
+        <div class="text-sm text-muted">This receipt hash could not be matched in our records.</div>`;
+    }
+    el.style.display = 'block';
+  }, 600);
+}
+
+/* ════════════════════════════════════════
+   ADMIN
+════════════════════════════════════════ */
+function refreshAdmin(){
+  if(!state.isAdmin) return;
+  const total = state.candidates.reduce((a,c)=>a+c.votes,0);
+  document.getElementById('adminTotalVotes').textContent = total.toLocaleString();
+  document.getElementById('adminCandCount').textContent  = state.candidates.length;
+  document.getElementById('statCands').textContent       = state.candidates.length;
+
+  // list
+  let listHtml = '';
+  state.candidates.forEach(c=>{
+    listHtml += `
+      <div class="admin-cand">
+        <div class="cand-avatar" style="background:${c.color};width:36px;height:36px;font-size:14px">${c.name.charAt(0)}</div>
+        <div>
+          <div class="admin-cand-name">${c.name}</div>
+          <div class="admin-cand-party">${c.party}</div>
+        </div>
+        <div class="admin-cand-votes">${c.votes}</div>
+        <button class="btn btn-danger btn-sm" onclick="removeCandidate(${c.id})">✕</button>
+      </div>`;
+  });
+  document.getElementById('adminCandList').innerHTML = listHtml || '<div class="text-muted text-sm">No candidates</div>';
+
+  // dist
+  let distHtml = '';
+  state.candidates.forEach(c=>{
+    const pct = total ? Math.round(c.votes/total*100) : 0;
+    distHtml += `
+      <div class="mb-8">
+        <div class="flex mb-4"><span class="text-sm fw-600">${c.name.split(' ')[0]}</span><span class="ml-auto text-sm text-muted">${pct}%</span></div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${c.color}"></div></div>
+      </div>`;
+  });
+  document.getElementById('adminDist').innerHTML = distHtml;
+}
+
+function addCandidate(){
+  const name    = document.getElementById('newCandName').value.trim();
+  const party   = document.getElementById('newCandParty').value.trim();
+  const tagline = document.getElementById('newCandTagline').value.trim();
+  const bio     = document.getElementById('newCandBio').value.trim();
+  if(!name||!party){ showToast('Name and party required','⚠️'); return; }
+
+  const newId = state.candidates.length ? Math.max(...state.candidates.map(c=>c.id))+1 : 0;
+  state.candidates.push({id:newId,name,party,tagline:tagline||'',bio:bio||'',votes:0,color:COLORS[newId%COLORS.length]});
+  ['newCandName','newCandParty','newCandTagline','newCandBio'].forEach(id=>{ document.getElementById(id).value=''; });
+  showToast('Candidate added','✓');
+  refreshAdmin();
+}
+
+function removeCandidate(id){
+  if(!confirm('Remove this candidate?')) return;
+  state.candidates = state.candidates.filter(c=>c.id!==id);
+  if(state.votedFor===id){ state.voted=false; state.votedFor=null; state.voteHash=''; }
+  showToast('Candidate removed','🗑️');
+  refreshAdmin();
+}
+
+function resetElection(){
+  if(!confirm('Reset all votes? This cannot be undone.')) return;
+  state.candidates.forEach(c=>{ c.votes=Math.floor(Math.random()*50); });
+  state.voted=false; state.votedFor=null; state.voteHash=''; state.voteTime=null; state.selectedCandidate=null;
+  showToast('Election reset','↺');
+  refreshAdmin();
+  go('admin');
+}
+
+/* ════════════════════════════════════════
+   RECEIPT
+════════════════════════════════════════ */
+function openReceiptModal(){
+  if(!state.voted){ showToast('Vote first to see receipt','⚠️'); return; }
+  const c = state.candidates[state.votedFor];
+  document.getElementById('receiptContent').innerHTML = `
+    <div class="receipt-row"><span class="receipt-key">Voter ID</span><span class="receipt-val">${state.userId}</span></div>
+    <div class="receipt-row"><span class="receipt-key">Voter Name</span><span class="receipt-val">${state.user}</span></div>
+    <div class="receipt-row"><span class="receipt-key">Candidate</span><span class="receipt-val">${c.name}</span></div>
+    <div class="receipt-row"><span class="receipt-key">Party</span><span class="receipt-val">${c.party}</span></div>
+    <div class="receipt-row"><span class="receipt-key">Timestamp</span><span class="receipt-val">${state.voteTime?.toLocaleString()}</span></div>
+    <div class="receipt-row"><span class="receipt-key">Receipt Hash</span><span class="receipt-val" style="font-size:12px;word-break:break-all">${state.voteHash}</span></div>
+    <div class="receipt-row"><span class="receipt-key">Status</span><span class="receipt-val text-green">✓ Verified</span></div>
+  `;
+  openModal('receiptModal');
+}
+
+function downloadReceipt(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const c = state.candidates[state.votedFor];
+
+  doc.setFontSize(22); doc.setFont('helvetica','bold');
+  doc.text('ELECTRA — VOTE RECEIPT', 20, 25);
+  doc.setFontSize(10); doc.setFont('helvetica','normal');
+  doc.setTextColor(100);
+  doc.text('Secure Voting System', 20, 32);
+
+  doc.setDrawColor(200); doc.line(20, 38, 190, 38);
+  doc.setTextColor(0);
+
+  const rows = [
+    ['Voter ID', state.userId],
+    ['Voter Name', state.user],
+    ['Candidate', c.name],
+    ['Party', c.party],
+    ['Timestamp', state.voteTime?.toLocaleString()],
+    ['Receipt Hash', state.voteHash],
+    ['Status', 'VERIFIED'],
+  ];
+
+  let y = 50;
+  rows.forEach(([k,v])=>{
+    doc.setFont('helvetica','bold'); doc.text(k + ':', 20, y);
+    doc.setFont('helvetica','normal'); doc.text(String(v), 80, y);
+    y += 10;
+  });
+
+  doc.setFontSize(8); doc.setTextColor(150);
+  doc.text('This is an official Electra voting receipt. Keep it safe.', 20, y+10);
+  doc.save('electra-receipt.pdf');
+  showToast('Receipt downloaded','⬇');
+}
+
+/* ════════════════════════════════════════
+   COUNTDOWN
+════════════════════════════════════════ */
+function startCountdown(){
+  setInterval(()=>{
+    const diff = state.electionEnd - Date.now();
+    if(diff <= 0){
+      ['cdD','cdH','cdM','cdS'].forEach(id=>{ document.getElementById(id).textContent='00'; });
+      document.getElementById('statCountdown').textContent = 'Ended';
+      return;
+    }
+    const d = Math.floor(diff/86400000);
+    const h = Math.floor((diff%86400000)/3600000);
+    const m = Math.floor((diff%3600000)/60000);
+    const s = Math.floor((diff%60000)/1000);
+    document.getElementById('cdD').textContent = pad(d);
+    document.getElementById('cdH').textContent = pad(h);
+    document.getElementById('cdM').textContent = pad(m);
+    document.getElementById('cdS').textContent = pad(s);
+    document.getElementById('statCountdown').textContent = `${d}d ${pad(h)}h`;
+  }, 1000);
+}
+function pad(n){ return String(n).padStart(2,'0'); }
+
+/* ════════════════════════════════════════
+   CONFETTI
+════════════════════════════════════════ */
+function triggerConfetti(){
+  const wrap = document.getElementById('confettiWrap');
+  wrap.innerHTML = '';
+  const colors = ['#5b8af5','#a78bfa','#34d399','#fbbf24','#f87171','#38bdf8'];
+  for(let i=0;i<90;i++){
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.style.cssText = `
+      left:${Math.random()*100}vw;
+      background:${colors[Math.floor(Math.random()*colors.length)]};
+      animation-duration:${1.5+Math.random()*2}s;
+      animation-delay:${Math.random()*0.8}s;
+      width:${6+Math.random()*8}px;
+      height:${6+Math.random()*8}px;
+      border-radius:${Math.random()>0.5?'50%':'2px'};
+      opacity:${0.7+Math.random()*0.3};
+    `;
+    wrap.appendChild(el);
+  }
+  setTimeout(()=>{ wrap.innerHTML=''; }, 4000);
+}
+
+/* ════════════════════════════════════════
+   THEME
+════════════════════════════════════════ */
+function toggleTheme(){
+  const isDark = document.documentElement.getAttribute('data-theme')==='dark';
+  const next = isDark ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  document.getElementById('themeLabel').textContent = isDark ? 'Dark mode' : 'Light mode';
+  document.getElementById('themeIcon').innerHTML = isDark
+    ? '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'
+    : '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>';
+  if(state.currentPage==='results') setTimeout(renderResults,50);
+}
+
+/* ════════════════════════════════════════
+   MODAL
+════════════════════════════════════════ */
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m=>{
+  m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); });
+});
+
+/* ════════════════════════════════════════
+   TOAST
+════════════════════════════════════════ */
+let toastTimer;
+function showToast(msg, icon='✓'){
+  const t = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastIcon').textContent = icon;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 3200);
+}
+</script>
+</body>
+</html>
